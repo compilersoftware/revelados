@@ -1,0 +1,19 @@
+# Artefactos generados (TZX, TAP, DSK): make los vuelve a crear
+artifacts/
+
+# Intermedios de compilación (TAP, binarios, .scr, tabla de símbolos, stamp de la imagen)
+build/
+
+# La cinta y el disco originales, para make check: solo en local, no se versionan
+original/
+
+# Artefactos de Python
+__pycache__/
+*.py[cod]
+
+# Ficheros del sistema y de los editores
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*~
