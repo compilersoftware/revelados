@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Compara dos cintas (.tap/.tzx) o dos discos +3 (.dsk) de ZX Spectrum.
 
-  compare.py original.tzx nueva.tzx [--screen DIR]... [--allow DIR-DIR]...
-  compare.py original.dsk nuevo.dsk [--screen DIR]... [--allow DIR-DIR]...
+  compare.py original.tzx nueva.tzx [--screen DIR]... [--allow [NOMBRE:]INI-FIN]...
+  compare.py original.dsk nuevo.dsk [--screen DIR]... [--allow [NOMBRE:]INI-FIN]...
 
 Cintas: compara bloque a bloque los bloques de datos estándar (los de texto de un TZX, como el
 «Created by Spectaculator» de la original, se saltan). Discos: compara los ficheros con el mismo
@@ -11,8 +11,11 @@ nombre (y avisa de los que solo están en uno): el tipo, la longitud, el primer 
 en los CODE no significa nada.
 
 De los datos distintos dice qué rangos de direcciones cambian (en los bloques y ficheros CODE) o
-de bytes (en el resto). --allow da rangos de direcciones (inclusivos) en los que se aceptan
-diferencias.
+de bytes (en el resto). --allow da rangos (inclusivos) en los que se aceptan diferencias:
+  --allow DIR-DIR          direcciones, en cualquier bloque o fichero CODE
+  --allow NOMBRE:INI-FIN   bytes de los datos (contando desde 0) del bloque que va detrás de la
+                           cabecera NOMBRE (cinta) o del fichero NOMBRE (disco), sea del tipo que
+                           sea; sirve para los cambios hechos a propósito en un programa BASIC.
 
 --screen DIR dice que en la dirección DIR, dentro de un bloque o fichero CODE, hay una pantalla
 (6912 bytes). Esa parte se compara a la vista (el color de cada píxel) y no byte a byte, porque la
@@ -54,16 +57,18 @@ def tape_blocks(path):
 
 
 def tape_items(path):
-    """(nombre, campos de la cabecera, dirección o None, datos) de cada bloque de una cinta."""
+    """(descripción, campos de la cabecera, dirección o None, datos, nombre) de cada bloque de una
+    cinta; el nombre de un bloque de datos es el de su cabecera."""
     items, hdr = [], None
     for n, b in enumerate(tape_blocks(path)):
         if len(b) == 19 and b[0] == 0:
             name = b[2:12].decode('latin1').rstrip()
-            items.append((f"{n}: cabecera '{name}'", ('cabecera', b[1:-1]), None, None))
+            items.append((f"{n}: cabecera '{name}'", ('cabecera', b[1:-1]), None, None, name))
             hdr = b
         else:
             base = struct.unpack('<H', hdr[14:16])[0] if hdr is not None and hdr[1] == 3 else None
-            items.append((f"{n}: datos ({len(b) - 2} bytes)", ('flag', b[0]), base, b[1:-1]))
+            name = hdr[2:12].decode('latin1').rstrip() if hdr is not None else None
+            items.append((f"{n}: datos ({len(b) - 2} bytes)", ('flag', b[0]), base, b[1:-1], name))
             hdr = None
     return items
 
@@ -112,12 +117,12 @@ def dsk_items(path):
     items = []
     for name, f in sorted(dsk_files(path).items()):
         if f[:8] != b'PLUS3DOS':
-            items.append((name, ('sin cabecera',), None, f))
+            items.append((name, ('sin cabecera',), None, f, name))
             continue
         typ = f[15]
         length, p1, p2 = struct.unpack('<HHH', f[16:22])
         fields = (typ, length, p1, p2 if typ == 0 else None)
-        items.append((name, ('cabecera', fields), p1 if typ == 3 else None, f[128:128 + length]))
+        items.append((name, ('cabecera', fields), p1 if typ == 3 else None, f[128:128 + length], name))
     return items
 
 
@@ -149,7 +154,8 @@ def render(scr):
 
 
 def compare_data(x, y, base, screens, allow):
-    """(mensajes, ok) de dos bloques de datos; base es su dirección (None si no es CODE)."""
+    """(mensajes, ok) de dos bloques de datos; base es su dirección (None si no es CODE) y allow,
+    los rangos permitidos, en direcciones si es CODE y en bytes si no."""
     if x == y:
         return ['igual'], True
     msgs, ok = [], True
@@ -166,7 +172,7 @@ def compare_data(x, y, base, screens, allow):
                     msgs.append(f'pantalla en {s} distinta'); ok = False
     rs = ranges(x, y, off)
     if rs:
-        bad = [r for r in rs if not any(lo <= r[0] and r[1] <= hi for lo, hi in allow)] if base is not None else rs
+        bad = [r for r in rs if not any(lo <= r[0] and r[1] <= hi for lo, hi in allow)]
         unit = '' if base is not None else ' (bytes)'
         msgs.append(f"distinto en {', '.join(f'{lo}-{hi}' for lo, hi in rs)}{unit}" + ('' if bad else ' (permitido)'))
         ok = ok and not bad
@@ -181,7 +187,14 @@ def main():
     ap.add_argument('--allow', action='append', default=[])
     ap.add_argument('--screen', type=int, action='append', default=[])
     o = ap.parse_args()
-    allow = [tuple(int(v) for v in r.split('-')) for r in o.allow]
+    allow_addr, allow_named = [], []
+    for spec in o.allow:
+        name, _, r = spec.rpartition(':')
+        try:
+            lo, hi = (int(v) for v in r.split('-'))
+        except ValueError:
+            sys.exit(f"--allow no válido: {spec} (DIR-DIR o NOMBRE:INI-FIN)")
+        (allow_named.append((name, lo, hi)) if name else allow_addr.append((lo, hi)))
     disk = o.a.lower().endswith('.dsk')
     read = dsk_items if disk else tape_items
     A, B = read(o.a), read(o.b)
@@ -198,11 +211,14 @@ def main():
         if len(A) != len(B):
             print(f"distinto número de bloques: {len(A)} y {len(B)}"); ok = False
         pairs = list(zip(A, B))
-    for (desc, ha, base, da), (_, hb, _, db) in pairs:
+    for (desc, ha, base, da, name), (_, hb, _, db, _) in pairs:
         msgs = []
         if ha != hb:
             msgs.append(f"cabecera distinta: {ha[1:]} y {hb[1:]}"); ok = False
         if da is not None:
+            off = base if base is not None else 0
+            allow = (allow_addr if base is not None else []) + \
+                [(off + lo, off + hi) for n, lo, hi in allow_named if n == name]
             m, good = compare_data(da, db, base, o.screen, allow)
             msgs += m; ok = ok and good
         elif ha == hb:

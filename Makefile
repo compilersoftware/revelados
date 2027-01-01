@@ -166,13 +166,19 @@ $(TARGET_DSK): $(DISK_TAP) $(PROG_DISK_TAP) $(BIN) $(MKDSK) | $(OUT) $(IMAGE_STA
 # --- Comprobación con la cinta y el disco originales ---
 # La pantalla de fondo se compara a la vista (--screen): al pasar por el PNG se pierde qué color
 # de cada celda es la tinta y cuál el papel (y el atributo de las celdas sin píxeles), así que
-# png2scr.py no da los mismos bytes, pero sí la misma imagen. Todo lo demás tiene que salir
-# idéntico.
+# png2scr.py no da los mismos bytes, pero sí la misma imagen.
+# Correcciones hechas a propósito sobre el original (--allow, en bytes de los datos del programa,
+# que son los mismos en la cinta y en el disco):
+#   1284  línea 285: "(M) Menu" -> "(M) Men{E}" (la ú es el UDG E)
+# Todo lo demás tiene que salir idéntico.
+CHECK_ALLOW_PROG := 1284-1284
 check: $(TARGET_TZX) $(TARGET_TAP) $(TARGET_DSK) | $(IMAGE_STAMP)
 	@set -e; for f in $(NAME).tzx $(NAME).tap $(NAME).dsk; do \
 		test -f $(ORIG)/$$f || { echo "falta $(ORIG)/$$f, el original (no está en el repositorio)"; exit 1; }; \
+		case $$f in *.dsk) prog=REVELADO.BAS;; *) prog=$(PROG_NAME);; esac; \
 		echo "== $$f"; \
-		$(DOCKER_RUN) $(IMAGE_REF) $(PY) $(COMPARE) $(ORIG)/$$f $(OUT)/$$f --screen $(SCREEN_ORG); \
+		$(DOCKER_RUN) $(IMAGE_REF) $(PY) $(COMPARE) $(ORIG)/$$f $(OUT)/$$f --screen $(SCREEN_ORG) \
+			$$(for r in $(CHECK_ALLOW_PROG); do echo --allow $$prog:$$r; done); \
 	done
 
 clean:

@@ -23,7 +23,7 @@
 260 GO SUB 9600
 270 IF cont>1 THEN PRINT #0; AT 1,0; INK 2; BRIGHT 1;"(O) "; t$(cont-1)
 280 IF cont<13 THEN PRINT #0; AT 1,24; INK 2; BRIGHT 1; "(P) ";t$(cont+1)
-285 PRINT #0; AT 1, 11; INK 2; BRIGHT 1;"(M) Menu"
+285 PRINT #0; AT 1, 11; INK 2; BRIGHT 1;"(M) Men{E}"
 290 IF INKEY$="o"AND cont>1 THEN LET cont=cont-1:GO TO 240
 300 IF INKEY$="p"AND cont<13 THEN LET cont=cont+1:GO TO 240
 310 IF INKEY$="m"THEN GO TO 100

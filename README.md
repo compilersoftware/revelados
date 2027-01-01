@@ -157,11 +157,23 @@ bytes. Al programa le da igual: todo lo que escribe encima lo hace con `PRINT`, 
 propios atributos. Las diferencias que no se comprueban son las que no son del juego: el bloque
 de texto «Created by Spectaculator» del TZX original y el formato de la imagen de disco.
 
+También se aceptan las correcciones hechas a propósito sobre el original, que el Makefile
+enumera en `CHECK_ALLOW_PROG` (en bytes de los datos del programa BASIC) y se listan en
+«Correcciones».
+
+## Correcciones
+
+Cambios hechos sobre el original:
+
+- Línea 285: la opción de volver al menú que sale abajo al leer un texto decía «(M) Menu», sin
+  tilde; ahora dice «(M) Menú» (`Men{E}`: la ú es el UDG E, el mismo que usan los textos). Ocupa
+  lo mismo, así que no cambia ninguna dirección.
+
 ## Cómo se regeneró el código
 
 La cinta trae el programa BASIC tal cual, así que el listado de `src/bas/revelados.bas` es el
-original, destokenizado; `bas2tap` lo vuelve a tokenizar igual byte a byte, con los mismos
-espacios. El bloque `bin` se desmontó a partir de lo que usa el programa: la tabla de los textos,
+original, destokenizado (con las correcciones de «Correcciones»); `bas2tap` lo vuelve a tokenizar
+igual byte a byte, con los mismos espacios. El bloque `bin` se desmontó a partir de lo que usa el programa: la tabla de los textos,
 la rutina de `ldir` (que dice dónde está la pantalla) y los `POKE` de `UDG` y `CHARS`. Los textos
 se pasaron a UTF-8 con una línea por fila, y los gráficos a PNG.
 
